@@ -11,12 +11,24 @@ async function fetchWithTimeout(url,options={},timeoutMs=10000){
 }
 async function fetchArticleText(item){
  const rawUrl=item.download_url||("https://raw.githubusercontent.com/fa2601/Bodha-Times-/main/content/articles/"+encodeURIComponent(item.name));
- try{const response=await fetchWithTimeout(rawUrl,{cache:"default"},5000);if(response.ok)return await response.text()}catch(error){}
  const apiUrl="https://api.github.com/repos/fa2601/Bodha-Times-/contents/content/articles/"+encodeURIComponent(item.name)+"?ref=main";
- const response=await fetchWithTimeout(apiUrl,{headers:{"Accept":"application/vnd.github+json"},cache:"default"},8000);
- if(!response.ok)throw new Error("Could not fetch "+item.name+" (HTTP "+response.status+")");
- const data=await response.json();if(!data.content)throw new Error("No content for "+item.name);
- return decodeURIComponent(escape(atob(data.content.replace(/\s/g,""))));
+ let lastError;
+ for(let attempt=0;attempt<2;attempt++){
+  try{
+   const response=await fetchWithTimeout(rawUrl,{cache:"no-store"},12000);
+   if(response.ok)return await response.text();
+   lastError=new Error("Raw file HTTP "+response.status);
+  }catch(error){lastError=error}
+  try{
+   const response=await fetchWithTimeout(apiUrl,{headers:{"Accept":"application/vnd.github+json"},cache:"no-store"},12000);
+   if(!response.ok)throw new Error("GitHub API HTTP "+response.status);
+   const data=await response.json();
+   if(!data.content)throw new Error("No content for "+item.name);
+   return decodeURIComponent(escape(atob(data.content.replace(/\\s/g,""))));
+  }catch(error){lastError=error}
+  if(attempt===0)await new Promise(resolve=>setTimeout(resolve,700));
+ }
+ throw lastError||new Error("Could not fetch "+item.name);
 }
 const articleFiles=[
  "sabarimala-virtual-queue-only-dec-25-2026-en.md",
@@ -253,15 +265,33 @@ async function loadArticles(requestedLanguage=normalizeLanguage(language.value))
  grid.innerHTML='<div class="empty-state"><div class="loader"></div><p>Loading BodhaTimes news…</p></div>';
  try{
   const files=[...new Set(articleFiles)].filter(file=>file.endsWith("-"+lang+".md"));
-  const results=await Promise.all(files.map(async file=>{
-   try{
-    const markdown=await fetchArticleText({name:file});
-    return parseArticle(markdown,file);
-   }catch(error){return null}
-  }));
+  const results=[];
+  const failed=[];
+  for(let start=0;start<files.length;start+=8){
+   if(version!==articleLoadVersion)return;
+   const batch=files.slice(start,start+8);
+   const batchResults=await Promise.all(batch.map(async file=>{
+    try{
+     const markdown=await fetchArticleText({name:file});
+     const parsed=parseArticle(markdown,file);
+     return parsed?{file,article:parsed}:{file,article:null};
+    }catch(error){return {file,article:null,error:true}}
+   }));
+   batchResults.forEach(result=>result.article?results.push(result.article):failed.push(result.file));
+  }
+  if(version!==articleLoadVersion)return;
+  if(failed.length){
+   const retryResults=await Promise.all(failed.map(async file=>{
+    try{
+     const markdown=await fetchArticleText({name:file});
+     return parseArticle(markdown,file);
+    }catch(error){return null}
+   }));
+   retryResults.filter(Boolean).forEach(article=>results.push(article));
+  }
   if(version!==articleLoadVersion)return;
   const uniqueArticles=new Map();
-  results.filter(Boolean).forEach(article=>{
+  results.forEach(article=>{
    const key=String(article.title||"").normalize("NFKC").toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu," ").trim();
    if(!uniqueArticles.has(key))uniqueArticles.set(key,article);
   });
@@ -270,10 +300,13 @@ async function loadArticles(requestedLanguage=normalizeLanguage(language.value))
    const byTime=tb.localeCompare(ta);
    return byTime||articleFiles.indexOf(a.file)-articleFiles.indexOf(b.file);
   });
-  articlesByLanguage.set(lang,loaded);
   articles=loaded;
   renderTicker();renderArticles();
+  if(failed.length){
+   grid.insertAdjacentHTML("beforeend",'<p class="archive-hint">Some stories are temporarily unavailable. Refresh to retry.</p>');
+  }
   if(!articles.length)grid.innerHTML='<div class="empty-state"><p>News files could not be reached. Please try again shortly.</p></div>';
+  else if(!failed.length)articlesByLanguage.set(lang,loaded);
  }catch(error){
   if(version===articleLoadVersion)grid.innerHTML='<div class="empty-state"><p>Stories could not be loaded. Please refresh.</p></div>';
  }
