@@ -10,9 +10,9 @@ async function fetchWithTimeout(url,options={},timeoutMs=10000){
  finally{clearTimeout(timer)}
 }
 async function fetchArticleText(item){
- const rawUrl=item.download_url||("https://raw.githubusercontent.com/bodhatimes1/Bodha-Times-/main/content/articles/"+encodeURIComponent(item.name));
+ const rawUrl=item.download_url||("https://raw.githubusercontent.com/fa2601/Bodha-Times-/main/content/articles/"+encodeURIComponent(item.name));
  try{const response=await fetchWithTimeout(rawUrl,{cache:"default"},5000);if(response.ok)return await response.text()}catch(error){}
- const apiUrl="https://api.github.com/repos/bodhatimes1/Bodha-Times-/contents/content/articles/"+encodeURIComponent(item.name)+"?ref=main";
+ const apiUrl="https://api.github.com/repos/fa2601/Bodha-Times-/contents/content/articles/"+encodeURIComponent(item.name)+"?ref=main";
  const response=await fetchWithTimeout(apiUrl,{headers:{"Accept":"application/vnd.github+json"},cache:"default"},8000);
  if(!response.ok)throw new Error("Could not fetch "+item.name+" (HTTP "+response.status+")");
  const data=await response.json();if(!data.content)throw new Error("No content for "+item.name);
@@ -226,6 +226,18 @@ const articleFiles=[
  "russia-ukraine-christmas-truce-expires-dec-26-2026-en.md",
  "russia-ukraine-christmas-truce-expires-dec-26-2026-ml.md",
  "russia-ukraine-christmas-truce-expires-dec-26-2026-hi.md"
+ "bird-flu-h5n1-kozhi-dec-31-2026-en.md",
+ "bird-flu-h5n1-kozhi-dec-31-2026-ml.md",
+ "bird-flu-h5n1-kozhi-dec-31-2026-hi.md",
+ "akg-centre-land-survey-kerala-dec-31-2026-en.md",
+ "akg-centre-land-survey-kerala-dec-31-2026-ml.md",
+ "akg-centre-land-survey-kerala-dec-31-2026-hi.md",
+ "parliament-winter-session-ends-dec-31-2026-en.md",
+ "parliament-winter-session-ends-dec-31-2026-ml.md",
+ "parliament-winter-session-ends-dec-31-2026-hi.md",
+ "delimitation-commission-india-dec-31-2026-en.md",
+ "delimitation-commission-india-dec-31-2026-ml.md",
+ "delimitation-commission-india-dec-31-2026-hi.md",
 ];
 async function loadArticles(){
  const grid=document.getElementById("articles");
@@ -238,7 +250,7 @@ async function loadArticles(){
    const batch=uniqueFiles.slice(start,start+10);
    const results=await Promise.all(batch.map(async file=>{
    try{
-    const rawUrl="https://raw.githubusercontent.com/bodhatimes1/Bodha-Times-/main/content/articles/"+encodeURIComponent(file);
+    const rawUrl="https://raw.githubusercontent.com/fa2601/Bodha-Times-/main/content/articles/"+encodeURIComponent(file);
     try{
      const rawResponse=await fetchWithTimeout(rawUrl,{cache:"no-store"},10000);
      if(rawResponse.ok){
@@ -247,7 +259,7 @@ async function loadArticles(){
       if(parsed)return parsed;
      }
     }catch(error){}
-    const apiUrl="https://api.github.com/repos/bodhatimes1/Bodha-Times-/contents/content/articles/"+encodeURIComponent(file)+"?ref=main";
+    const apiUrl="https://api.github.com/repos/fa2601/Bodha-Times-/contents/content/articles/"+encodeURIComponent(file)+"?ref=main";
     const apiResponse=await fetchWithTimeout(apiUrl,{headers:{"Accept":"application/vnd.github+json"},cache:"no-store"},12000);
     if(!apiResponse.ok)throw new Error("HTTP "+apiResponse.status+" for "+file);
     const data=await apiResponse.json();
@@ -321,6 +333,10 @@ function articleImage(article){
   "mizoram-delimitation-bill-ratification-dec-2026":"photo-1529107386315-e1a2ed48a620",
   "khelo-india-youth-games-2026":"photo-1517649763962-0c623066013b",
   "iffk-31-opens-dec-2026":"photo-1489599849927-2ee91cede3ba",
+  "bird-flu-h5n1-kozhi-dec-31-2026":"photo-1579621970563-ebec7560ff3e",
+  "akg-centre-land-survey-kerala-dec-31-2026":"photo-1529107386315-e1a2ed48a620",
+  "parliament-winter-session-ends-dec-31-2026":"photo-1529107386315-e1a2ed48a620",
+  "delimitation-commission-india-dec-31-2026":"photo-1529107386315-e1a2ed48a620",
   "nasa-roman-first-images-dec-2026":"photo-1462331940025-496dfbfc7564"
  };
  const storyKey=Object.keys(storyImages).find(key=>article.file&&article.file.startsWith(key));
