@@ -239,45 +239,44 @@ const articleFiles=[
  "delimitation-commission-india-dec-31-2026-ml.md",
  "delimitation-commission-india-dec-31-2026-hi.md",
 ];
-async function loadArticles(){
+let articleLoadVersion=0;
+const articlesByLanguage=new Map();
+async function loadArticles(requestedLanguage=normalizeLanguage(language.value)){
+ const lang=normalizeLanguage(requestedLanguage);
+ const version=++articleLoadVersion;
  const grid=document.getElementById("articles");
- grid.innerHTML='<div class="empty-state"><div class="loader"></div><p>Connecting to BodhaTimes news…</p></div>';
- const timeout=setTimeout(()=>{if(!articles.length)grid.innerHTML='<div class="empty-state"><p>News is taking longer than expected. Please tap refresh.</p></div>'},18000);
+ if(articlesByLanguage.has(lang)){
+  articles=articlesByLanguage.get(lang);
+  renderTicker();renderArticles();
+  return;
+ }
+ grid.innerHTML='<div class="empty-state"><div class="loader"></div><p>Loading BodhaTimes news…</p></div>';
  try{
-  const uniqueFiles=[...new Set(articleFiles)];
-  const loaded=[];
-  for(let start=0;start<uniqueFiles.length;start+=10){
-   const batch=uniqueFiles.slice(start,start+10);
-   const results=await Promise.all(batch.map(async file=>{
+  const files=[...new Set(articleFiles)].filter(file=>file.endsWith("-"+lang+".md"));
+  const results=await Promise.all(files.map(async file=>{
    try{
-    const rawUrl="https://raw.githubusercontent.com/fa2601/Bodha-Times-/main/content/articles/"+encodeURIComponent(file);
-    try{
-     const rawResponse=await fetchWithTimeout(rawUrl,{cache:"no-store"},10000);
-     if(rawResponse.ok){
-      const markdown=await rawResponse.text();
-      const parsed=parseArticle(markdown,file);
-      if(parsed)return parsed;
-     }
-    }catch(error){}
-    const apiUrl="https://api.github.com/repos/fa2601/Bodha-Times-/contents/content/articles/"+encodeURIComponent(file)+"?ref=main";
-    const apiResponse=await fetchWithTimeout(apiUrl,{headers:{"Accept":"application/vnd.github+json"},cache:"no-store"},12000);
-    if(!apiResponse.ok)throw new Error("HTTP "+apiResponse.status+" for "+file);
-    const data=await apiResponse.json();
-    if(!data.content)throw new Error("Missing content for "+file);
-    const markdown=decodeURIComponent(escape(atob(data.content.replace(/\s/g,""))));
+    const markdown=await fetchArticleText({name:file});
     return parseArticle(markdown,file);
    }catch(error){return null}
   }));
-   loaded.push(...results);
-  }
+  if(version!==articleLoadVersion)return;
   const uniqueArticles=new Map();
-  loaded.filter(Boolean).forEach(article=>{const key=article.language+"|"+String(article.title||"").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();if(!uniqueArticles.has(key))uniqueArticles.set(key,article)});
-  articles=[...uniqueArticles.values()].sort((a,b)=>{const ta=a.published_at||a.date||"";const tb=b.published_at||b.date||"";const byTime=tb.localeCompare(ta);if(byTime)return byTime;return articleFiles.indexOf(a.file)-articleFiles.indexOf(b.file)});
-  renderTicker();
-  renderArticles();
+  results.filter(Boolean).forEach(article=>{
+   const key=String(article.title||"").normalize("NFKC").toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu," ").trim();
+   if(!uniqueArticles.has(key))uniqueArticles.set(key,article);
+  });
+  const loaded=[...uniqueArticles.values()].sort((a,b)=>{
+   const ta=a.published_at||a.date||"",tb=b.published_at||b.date||"";
+   const byTime=tb.localeCompare(ta);
+   return byTime||articleFiles.indexOf(a.file)-articleFiles.indexOf(b.file);
+  });
+  articlesByLanguage.set(lang,loaded);
+  articles=loaded;
+  renderTicker();renderArticles();
   if(!articles.length)grid.innerHTML='<div class="empty-state"><p>News files could not be reached. Please try again shortly.</p></div>';
- }catch(error){grid.innerHTML='<div class="empty-state"><p>Stories could not be loaded. Please refresh.</p></div>'}
- finally{clearTimeout(timeout)}
+ }catch(error){
+  if(version===articleLoadVersion)grid.innerHTML='<div class="empty-state"><p>Stories could not be loaded. Please refresh.</p></div>';
+ }
 }
 function applyLanguage(lang){document.documentElement.lang=lang;renderTicker();document.querySelectorAll("[data-i18n]").forEach(el=>{const key=el.dataset.i18n;if(copy[lang][key])el.textContent=copy[lang][key]});renderArticles()}
 function articleImage(article){
@@ -394,6 +393,6 @@ document.addEventListener("click",event=>{const picker=document.getElementById("
 
 document.getElementById("newsSearch")?.addEventListener("input",renderArticles);
 document.getElementById("clearSearch")?.addEventListener("click",()=>{const field=document.getElementById("newsSearch");if(field){field.value="";renderArticles();field.focus()}});
-language.addEventListener("change",e=>{const field=document.getElementById("newsSearch");if(field)field.placeholder=e.target.value==="ml"?"തലക്കെട്ട് അല്ലെങ്കിൽ വാക്ക് ഉപയോഗിച്ച് തിരയുക":e.target.value==="hi"?"शीर्षक या शब्द से खबर खोजें":"Search news by headline or keyword";applyLanguage(e.target.value)});
+language.addEventListener("change",e=>{const field=document.getElementById("newsSearch");if(field)field.placeholder=e.target.value==="ml"?"തലക്കെട്ട് അല്ലെങ്കിൽ വാക്ക് ഉപയോഗിച്ച് തിരയുക":e.target.value==="hi"?"शीर्षक या शब्द से खबर खोजें":"Search news by headline or keyword";applyLanguage(e.target.value);loadArticles(e.target.value)});
 document.querySelectorAll(".filter, .nav a[data-category]").forEach(b=>b.addEventListener("click",e=>{const category=b.dataset.category;if(!category)return;e.preventDefault();activeCategory=categoryKey(category);document.querySelectorAll(".filter, .nav a[data-category]").forEach(x=>x.classList.toggle("active",categoryKey(x.dataset.category)===activeCategory));renderArticles();document.getElementById("latest").scrollIntoView({behavior:"smooth",block:"start"});}));
 document.getElementById("today").textContent=new Intl.DateTimeFormat("en-IN",{dateStyle:"medium"}).format(new Date());document.getElementById("year").textContent=new Date().getFullYear();applyLanguage("en");loadArticles();
